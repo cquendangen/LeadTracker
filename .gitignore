@@ -1,0 +1,18 @@
+# Credentials — never commit
+*.json
+!appsettings*.json
+appsettings.Development.json
+
+# .env files
+.env
+.env.local
+
+# .NET build output
+bin/
+obj/
+
+# Rider / VS / VSCode
+.idea/
+.vs/
+*.user
+.vscode/

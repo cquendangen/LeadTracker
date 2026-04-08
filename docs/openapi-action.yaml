@@ -1,0 +1,444 @@
+openapi: 3.1.0
+info:
+  title: LeadTracker API
+  description: Manage Leads and Connectors in Google Sheets via the LeadTracker backend.
+  version: 2.0.0
+
+servers:
+  - url: https://izayah-plusher-lesli.ngrok-free.dev
+    description: Local backend via ngrok tunnel
+
+paths:
+  /sheet/read:
+    get:
+      operationId: readSheet
+      summary: Read leads or connectors from the sheet
+      description: >
+        Returns all records from the specified tab.
+        Optionally filter Leads by status (e.g. Warm, Hot, Cold).
+      parameters:
+        - name: tab
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [Leads, Connectors]
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of records
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  records:
+                    type: array
+                    items:
+                      oneOf:
+                        - $ref: "#/components/schemas/Lead"
+                        - $ref: "#/components/schemas/Connector"
+                required: [records]
+                additionalProperties: false
+        "400":
+          description: Invalid tab name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid API token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /sheet/append:
+    post:
+      operationId: appendRecord
+      summary: Add a new lead or connector
+      description: >
+        Appends a new record to the specified tab.
+        Runs fuzzy deduplication first. Returns 409 if a near-duplicate exists.
+        Pass force=true to bypass deduplication.
+        IDs, Date Created, and Last Updated are generated automatically.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppendRequest"
+      responses:
+        "201":
+          description: Record created successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  record:
+                    oneOf:
+                      - $ref: "#/components/schemas/Lead"
+                      - $ref: "#/components/schemas/Connector"
+                required: [record]
+                additionalProperties: false
+        "400":
+          description: Missing required field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid API token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Duplicate detected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DuplicateResponse"
+
+  /sheet/update:
+    post:
+      operationId: updateRecord
+      summary: Update an existing lead or connector
+      description: >
+        Updates fields on an existing record identified by its ID.
+        Only fields included in data are changed. Omitted fields keep their current values.
+        Never use this to add notes — use addNote instead.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRequest"
+      responses:
+        "200":
+          description: Record updated successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  record:
+                    oneOf:
+                      - $ref: "#/components/schemas/Lead"
+                      - $ref: "#/components/schemas/Connector"
+                required: [record]
+                additionalProperties: false
+        "400":
+          description: Missing required field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid API token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /sheet/add-note:
+    post:
+      operationId: addNote
+      summary: Add a note to an existing lead or connector
+      description: >
+        Appends a timestamped note to the next available note slot (1-10).
+        If all 10 slots are full, the dream function consolidates them into slot 1,
+        clears slots 2-10, then writes the new note to slot 2.
+        Always use this endpoint for notes — never use updateRecord for notes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tab, id, note]
+              properties:
+                tab:
+                  type: string
+                  enum: [Leads, Connectors]
+                id:
+                  type: string
+                  description: The record ID to add a note to, e.g. L-001 or C-003.
+                note:
+                  type: string
+                  description: The note text to record.
+              additionalProperties: false
+      responses:
+        "200":
+          description: Note added successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dream_triggered:
+                    type: boolean
+                    description: True if dream consolidation ran before writing this note.
+                  record:
+                    oneOf:
+                      - $ref: "#/components/schemas/Lead"
+                      - $ref: "#/components/schemas/Connector"
+                required: [dream_triggered, record]
+                additionalProperties: false
+        "400":
+          description: Missing required field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Missing or invalid API token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Record not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  schemas:
+
+    AppendRequest:
+      type: object
+      required: [tab, data]
+      properties:
+        tab:
+          type: string
+          enum: [Leads, Connectors]
+        force:
+          type: boolean
+          default: false
+        data:
+          type: object
+          properties:
+            companyName:
+              type: string
+            contactName:
+              type: string
+            contactRole:
+              type: string
+            status:
+              type: string
+            sourceType:
+              type: string
+            sourceConnectorId:
+              type: string
+            sourceName:
+              type: string
+            note:
+              type: string
+            nextStep:
+              type: string
+            followUpDate:
+              type: string
+            estimatedOpportunitySize:
+              type: string
+            name:
+              type: string
+            company:
+              type: string
+            title:
+              type: string
+            relationshipType:
+              type: string
+            strengthOfRelationship:
+              type: string
+            relevantNetwork:
+              type: string
+            industries:
+              type: string
+            geography:
+              type: string
+            lastContactDate:
+              type: string
+            nextFollowUpDate:
+              type: string
+          additionalProperties: false
+      additionalProperties: false
+
+    UpdateRequest:
+      type: object
+      required: [tab, id, data]
+      properties:
+        tab:
+          type: string
+          enum: [Leads, Connectors]
+        id:
+          type: string
+        data:
+          type: object
+          properties:
+            companyName:
+              type: string
+            contactName:
+              type: string
+            contactRole:
+              type: string
+            status:
+              type: string
+            sourceType:
+              type: string
+            sourceConnectorId:
+              type: string
+            sourceName:
+              type: string
+            nextStep:
+              type: string
+            followUpDate:
+              type: string
+            estimatedOpportunitySize:
+              type: string
+            name:
+              type: string
+            company:
+              type: string
+            title:
+              type: string
+            relationshipType:
+              type: string
+            strengthOfRelationship:
+              type: string
+            relevantNetwork:
+              type: string
+            industries:
+              type: string
+            geography:
+              type: string
+            lastContactDate:
+              type: string
+            nextFollowUpDate:
+              type: string
+          additionalProperties: false
+      additionalProperties: false
+
+    Lead:
+      type: object
+      properties:
+        leadId:
+          type: string
+          example: L-001
+        companyName:
+          type: string
+        contactName:
+          type: string
+        contactRole:
+          type: string
+        status:
+          type: string
+        sourceType:
+          type: string
+        sourceConnectorId:
+          type: string
+        sourceName:
+          type: string
+        notes:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              timestamp:
+                type: string
+            additionalProperties: false
+        nextStep:
+          type: string
+        followUpDate:
+          type: string
+        estimatedOpportunitySize:
+          type: string
+        dateCreated:
+          type: string
+        lastUpdated:
+          type: string
+      additionalProperties: false
+
+    Connector:
+      type: object
+      properties:
+        connectorId:
+          type: string
+          example: C-001
+        name:
+          type: string
+        company:
+          type: string
+        title:
+          type: string
+        relationshipType:
+          type: string
+        strengthOfRelationship:
+          type: string
+        relevantNetwork:
+          type: string
+        industries:
+          type: string
+        geography:
+          type: string
+        lastContactDate:
+          type: string
+        nextFollowUpDate:
+          type: string
+        notes:
+          type: array
+          items:
+            type: object
+            properties:
+              text:
+                type: string
+              timestamp:
+                type: string
+            additionalProperties: false
+        dateCreated:
+          type: string
+        lastUpdated:
+          type: string
+      additionalProperties: false
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+      additionalProperties: false
+
+    DuplicateResponse:
+      type: object
+      properties:
+        duplicate_found:
+          type: boolean
+        existing:
+          oneOf:
+            - $ref: "#/components/schemas/Lead"
+            - $ref: "#/components/schemas/Connector"
+      required: [duplicate_found, existing]
+      additionalProperties: false
+
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+security:
+  - bearerAuth: []

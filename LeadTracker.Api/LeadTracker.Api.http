@@ -1,0 +1,6 @@
+@LeadTracker.Api_HostAddress = http://localhost:5030
+
+GET {{LeadTracker.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

@@ -2,7 +2,7 @@
 
 set -e
 
-NGROK_URL="izayah-plusher-lesli.ngrok-free.dev"
+NGROK_URL="your-ngrok-url.ngrok-free.dev"
 API_PORT=5030
 PROJECT="LeadTracker.Api"
 

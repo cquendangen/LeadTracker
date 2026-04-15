@@ -3,6 +3,9 @@
 !appsettings*.json
 appsettings.Development.json
 
+# Session journal — local only; use docs/journal.template.md as scaffold
+docs/journal.md
+
 # .env files
 .env
 .env.local

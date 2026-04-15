@@ -5,7 +5,7 @@ info:
   version: 2.0.0
 
 servers:
-  - url: https://izayah-plusher-lesli.ngrok-free.dev
+  - url: https://your-static-domain.ngrok-free.app
     description: Local backend via ngrok tunnel
 
 paths:

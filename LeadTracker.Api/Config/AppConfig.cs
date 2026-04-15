@@ -15,7 +15,7 @@ public class AppConfig
             GoogleSheetId = Environment.GetEnvironmentVariable("GOOGLE_SHEET_ID")
                 ?? throw new InvalidOperationException("GOOGLE_SHEET_ID environment variable is required"),
             GoogleCredsPath = Environment.GetEnvironmentVariable("GOOGLE_CREDS_PATH")
-                ?? "leadtracker-490721-ca4f297538b2.json"
+                ?? throw new InvalidOperationException("GOOGLE_CREDS_PATH environment variable is required")
         };
     }
 }
